@@ -1,0 +1,4 @@
+interface:
+  display_name: "Video Skills"
+  short_description: "Transcribe, subtitle, and clean talking-head videos"
+  default_prompt: "Use $video-skills to transcribe, subtitle, and tighten this local video with ffmpeg and transcript-aware edits."
