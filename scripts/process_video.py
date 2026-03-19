@@ -29,7 +29,13 @@ def parse_args():
     parser.add_argument(
         "--selection-json",
         type=Path,
-        help="Optional reviewed selection JSON. Defaults to review.auto-selected.json.",
+        help="Optional reviewed selection JSON. Defaults to the generated selection from --selection-strategy.",
+    )
+    parser.add_argument(
+        "--selection-strategy",
+        choices=["auto", "semantic"],
+        default="auto",
+        help="Generated selection to use when --selection-json is not provided.",
     )
     parser.add_argument(
         "--page-title",
@@ -189,6 +195,8 @@ def main():
     cut_candidates_json = artifacts_dir / "cut_candidates.json"
     review_html = review_dir / "review.html"
     auto_selection_json = review_dir / "review.auto-selected.json"
+    semantic_selection_json = review_dir / "review.semantic-selected.json"
+    semantic_report_md = review_dir / "review.semantic-report.md"
     srt_path = review_dir / "video.srt"
     output_video = output_dir / "output_cleaned.mp4"
     summary_path = project_dir / "pipeline_summary.json"
@@ -281,7 +289,32 @@ def main():
     else:
         print(f"Reuse existing review page: {review_html}")
 
-    selection_json = args.selection_json.resolve() if args.selection_json else auto_selection_json
+    if args.overwrite or not semantic_selection_json.exists():
+        run_command(
+            [
+                os.fspath(python_exe),
+                os.fspath(scripts_dir / "semantic_cut_review_helper.py"),
+                "--video-path",
+                os.fspath(working_video),
+                "--artifacts-dir",
+                os.fspath(artifacts_dir),
+                "--output-json",
+                os.fspath(semantic_selection_json),
+                "--report-output",
+                os.fspath(semantic_report_md),
+                "--page-id",
+                "review-semantic",
+            ]
+        )
+    else:
+        print(f"Reuse existing semantic selection JSON: {semantic_selection_json}")
+
+    if args.selection_json:
+        selection_json = args.selection_json.resolve()
+    elif args.selection_strategy == "semantic":
+        selection_json = semantic_selection_json
+    else:
+        selection_json = auto_selection_json
     if not selection_json.exists():
         raise SystemExit(f"Missing selection JSON: {selection_json}")
 
@@ -318,6 +351,8 @@ def main():
             "cut_candidates_json": str(cut_candidates_json),
             "review_html": str(review_html),
             "auto_selection_json": str(auto_selection_json),
+            "semantic_selection_json": str(semantic_selection_json),
+            "semantic_report": str(semantic_report_md),
             "srt": str(srt_path),
         },
     }

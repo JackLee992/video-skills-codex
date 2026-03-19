@@ -42,7 +42,8 @@ output/YYYYMMDD_project/
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
 ```
 
-This creates a dated working folder, copies the source video into `1_source/` by default, generates transcript artifacts and `review.html`, exports `video.srt`, and renders `4_output/output_cleaned.mp4` from `review.auto-selected.json`.
+This creates a dated working folder, copies the source video into `1_source/` by default, generates transcript artifacts and `review.html`, exports `video.srt`, generates `review.semantic-selected.json`, and renders `4_output/output_cleaned.mp4`.
+Add `--selection-strategy semantic` if you want the final render to use the helper-generated semantic selection by default.
 
 ### Extract mono 16k audio for transcription
 ```bash
@@ -63,6 +64,13 @@ ffmpeg -i input.mp4 -vf "subtitles='video.srt':force_style='FontName=Microsoft Y
 ```bash
 python .codex/skills/video-skills/scripts/generate_review_page.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-html review.html
 ```
+
+### Build a semantic first-pass delete list
+```bash
+python .codex/skills/video-skills/scripts/semantic_cut_review_helper.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-json review.semantic-selected.json
+```
+
+Use this when the literal timestamp candidates are not enough and you need a more conservative pass that removes repeated setup clauses and obvious restarts before manual review.
 
 ### Serve the review folder over HTTP when needed
 ```bash

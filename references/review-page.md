@@ -19,6 +19,17 @@ This writes:
 
 The HTML is self-contained: transcript data is embedded directly in the page, so opening it does not require separate JSON fetches.
 
+If you want a more natural first pass before manual review, generate a semantic helper file too:
+
+```powershell
+python .codex/skills/video-skills/scripts/semantic_cut_review_helper.py `
+  --video-path "output/20260318_demo/1_source/input.mp4" `
+  --artifacts-dir "output/20260318_demo/2_transcript/transcript_artifacts" `
+  --output-json "output/20260318_demo/3_review/review.semantic-selected.json"
+```
+
+For the all-in-one flow, `process_video.py` also generates this file automatically. Pass `--selection-strategy semantic` only when you want the final render to use it directly instead of the page's literal auto suggestions.
+
 ## Review Interactively
 
 Inside the page:
@@ -30,6 +41,7 @@ Inside the page:
 - Use `导出删除清单` to save the final selection JSON
 
 The page also overlays subtitles on the video and lets you adjust preview style without changing the final `srt`.
+You can import either the page's own `review.auto-selected.json` or the helper-generated `review.semantic-selected.json` as your starting point.
 
 ## If Direct File Playback Fails
 

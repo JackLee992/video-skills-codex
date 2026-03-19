@@ -2,7 +2,7 @@
 
 **Logged**: 2026-03-19T16:35:00+08:00
 **Priority**: medium
-**Status**: pending
+**Status**: resolved
 **Area**: docs
 
 ### Requested Capability
@@ -20,5 +20,10 @@ Add a post-processing script that reads `subtitles_with_time.json`, `cut_candida
 ### Metadata
 - Frequency: recurring
 - Related Features: execute_cut_plan, generate_review_page, process_video
+
+### Resolution
+- **Resolved**: 2026-03-19T16:55:00+08:00
+- **Commit/PR**: pending
+- **Notes**: Implemented as `scripts/semantic_cut_review_helper.py` and integrated into `scripts/process_video.py`.
 
 ---

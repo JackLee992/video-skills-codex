@@ -20,7 +20,8 @@ python .codex/skills/video-skills/scripts/check_video_env.py
 ```bash
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
 ```
-This creates a dated working folder under `output/`, extracts audio, transcribes it, prepares review artifacts, exports `srt`, generates `review.html`, and renders `output_cleaned.mp4` from the auto-selected delete list.
+This creates a dated working folder under `output/`, extracts audio, transcribes it, prepares review artifacts, exports `srt`, generates `review.html`, builds a semantic first-pass delete list, and renders `output_cleaned.mp4`.
+Use `--selection-strategy semantic` if you want the one-command flow to render directly from the helper-generated semantic selection instead of the page's default auto selection.
 4. Extract audio manually when you need a more customized flow:
 ```bash
 ffmpeg -i input.mp4 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 128k -y audio.mp3
@@ -40,6 +41,10 @@ python .codex/skills/video-skills/scripts/generate_review_page.py --video-path i
 8. Export `srt` after review:
 ```bash
 python .codex/skills/video-skills/scripts/export_srt.py transcript_artifacts/subtitles_with_time.json --output video.srt
+```
+9. Generate a conservative semantic first-pass delete list when the default page suggestions are too literal:
+```bash
+python .codex/skills/video-skills/scripts/semantic_cut_review_helper.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-json review.semantic-selected.json
 ```
 
 ## Working Conventions
@@ -87,6 +92,7 @@ ffmpeg -i input.mp4 -vf "subtitles='video.srt':force_style='FontName=Microsoft Y
 6. When content deletions change wording, show the exact before/after text and affected timestamps.
 7. Export the reviewed deletion list from the HTML page and pass it to `scripts/execute_cut_plan.py`.
 8. Prefer frame-accurate re-encode commands for final trims over `-c copy` when precision matters.
+9. If the first pass still feels repetitive, run `scripts/semantic_cut_review_helper.py` and review that output before doing manual micro-edits.
 
 ## Review Rules
 - Use the spoken meaning as source of truth, not the raw ASR text.
