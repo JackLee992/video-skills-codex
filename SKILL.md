@@ -16,23 +16,28 @@ python .codex/skills/video-skills/scripts/check_video_env.py
    - `VOLCENGINE_APP_ID`
    - `VOLCENGINE_ACCESS_TOKEN`
    - optional `VOLCENGINE_RESOURCE_ID`
-3. Extract audio from the source video when needed:
+3. For a one-command end-to-end run, use:
+```bash
+python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
+```
+This creates a dated working folder under `output/`, extracts audio, transcribes it, prepares review artifacts, exports `srt`, generates `review.html`, and renders `output_cleaned.mp4` from the auto-selected delete list.
+4. Extract audio manually when you need a more customized flow:
 ```bash
 ffmpeg -i input.mp4 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 128k -y audio.mp3
 ```
-4. Transcribe with Volcengine/Doubao Speech:
+5. Transcribe with Volcengine/Doubao Speech:
 ```bash
 python .codex/skills/video-skills/scripts/volcengine_transcribe.py --audio-path audio.mp3 --output volcengine_result.json
 ```
-5. Prepare reusable artifacts for review:
+6. Prepare reusable artifacts for review:
 ```bash
 python .codex/skills/video-skills/scripts/prepare_video_artifacts.py volcengine_result.json --output-dir transcript_artifacts
 ```
-6. Generate a local review page when a human should approve deletions:
+7. Generate a local review page when a human should approve deletions:
 ```bash
 python .codex/skills/video-skills/scripts/generate_review_page.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-html review.html
 ```
-7. Export `srt` after review:
+8. Export `srt` after review:
 ```bash
 python .codex/skills/video-skills/scripts/export_srt.py transcript_artifacts/subtitles_with_time.json --output video.srt
 ```
@@ -72,15 +77,16 @@ ffmpeg -i input.mp4 -vf "subtitles='video.srt':force_style='FontName=Microsoft Y
 ```
 
 ## Talking-Head Cleanup Workflow
-1. Complete the subtitle workflow first so every decision has timestamps.
-2. Read `cut_candidates.json` and build an explicit delete list before editing.
-3. Separate two kinds of deletions:
+1. Use `scripts/process_video.py` when you want the full default pipeline in one command.
+2. Complete the subtitle workflow first so every decision has timestamps.
+3. Read `cut_candidates.json` and build an explicit delete list before editing.
+4. Separate two kinds of deletions:
    - content fixes: false starts, repeated starts, fillers, obvious self-corrections
    - rhythm fixes: long silence, empty pause, dead air between clauses
-4. Do not remove meaningful pauses used for emphasis unless the user asks for a faster cadence.
-5. When content deletions change wording, show the exact before/after text and affected timestamps.
-6. Export the reviewed deletion list from the HTML page and pass it to `scripts/execute_cut_plan.py`.
-7. Prefer frame-accurate re-encode commands for final trims over `-c copy` when precision matters.
+5. Do not remove meaningful pauses used for emphasis unless the user asks for a faster cadence.
+6. When content deletions change wording, show the exact before/after text and affected timestamps.
+7. Export the reviewed deletion list from the HTML page and pass it to `scripts/execute_cut_plan.py`.
+8. Prefer frame-accurate re-encode commands for final trims over `-c copy` when precision matters.
 
 ## Review Rules
 - Use the spoken meaning as source of truth, not the raw ASR text.

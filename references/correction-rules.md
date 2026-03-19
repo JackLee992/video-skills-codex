@@ -62,6 +62,18 @@ When a token appears in user-provided notes, treat that spelling as authoritativ
 - Pause after a joke or punchline
 - Short breath that keeps the cadence natural
 - Hesitation that carries emotional meaning
+- Very short rhetorical cues such as `差别在哪？`, `新政策到底有啥？`, or `一问三不知。` when they function as emphasis, pacing, or a CTA bridge
+
+### Semantic de-duplication pass
+- After the first cleanup pass, re-read the kept transcript as continuous prose and look for adjacent clauses that say the same thing twice.
+- When two nearby clauses overlap semantically, keep the clearer and more complete version instead of blindly keeping both because the timestamps differ.
+- Repeated setup lines are usually safer to remove than repeated payoff lines.
+- If removing a duplicate causes an awkward jump, restore the fuller sentence and trim a neighboring restart instead.
+
+### Smoothness pass
+- Prefer cuts on sentence boundaries or natural pauses over cuts inside a clause.
+- Avoid building a final line from too many tiny kept islands unless the user explicitly wants a fast, punchy cadence.
+- If a cut is semantically correct but still sounds abrupt, add a short per-segment audio fade such as `--audio-fade 0.04`.
 
 ### Always review manually
 - Technical terms near a pause

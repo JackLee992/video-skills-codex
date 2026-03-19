@@ -37,6 +37,13 @@ output/YYYYMMDD_project/
 
 ## Command Cookbook
 
+### Run the default end-to-end workflow
+```bash
+python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
+```
+
+This creates a dated working folder, copies the source video into `1_source/` by default, generates transcript artifacts and `review.html`, exports `video.srt`, and renders `4_output/output_cleaned.mp4` from `review.auto-selected.json`.
+
 ### Extract mono 16k audio for transcription
 ```bash
 ffmpeg -i input.mp4 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 128k -y audio.mp3
@@ -64,7 +71,7 @@ python .codex/skills/video-skills/scripts/serve_review.py --root output/20260318
 
 ### Execute the reviewed cut plan
 ```bash
-python .codex/skills/video-skills/scripts/execute_cut_plan.py --video-path input.mp4 --selection-json review.selected.json --output-video output_cleaned.mp4 --overwrite
+python .codex/skills/video-skills/scripts/execute_cut_plan.py --video-path input.mp4 --selection-json review.selected.json --output-video output_cleaned.mp4 --audio-fade 0.04 --overwrite
 ```
 
 ### Export a frame-accurate cleaned clip

@@ -56,6 +56,7 @@ python .codex/skills/video-skills/scripts/execute_cut_plan.py `
   --video-path "output/20260318_demo/1_source/input.mp4" `
   --selection-json "output/20260318_demo/3_review/review.selected.json" `
   --output-video "output/20260318_demo/4_output/output_cleaned.mp4" `
+  --audio-fade 0.04 `
   --overwrite
 ```
 
@@ -65,6 +66,8 @@ Useful flags:
   Write the plan and ffmpeg filter graph without rendering.
 - `--pad-before 0.05 --pad-after 0.08`
   Extend delete ranges to absorb tiny mouth-noise or trailing silence.
+- `--audio-fade 0.04`
+  Add a short fade-in and fade-out to each kept audio segment so spoken edits feel less abrupt.
 
 ## Generated Plan Files
 

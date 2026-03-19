@@ -52,6 +52,12 @@ def parse_args():
     parser.add_argument("--crf", default="18")
     parser.add_argument("--preset", default="medium")
     parser.add_argument("--audio-bitrate", default="192k")
+    parser.add_argument(
+        "--audio-fade",
+        type=float,
+        default=0.0,
+        help="Seconds of fade-in and fade-out applied to each kept audio segment before concatenation.",
+    )
     return parser.parse_args()
 
 
@@ -153,7 +159,7 @@ def build_keep_ranges(delete_ranges, duration):
     return [item for item in keep if item["end"] - item["start"] >= 0.02]
 
 
-def build_filter_script(keep_ranges, has_audio):
+def build_filter_script(keep_ranges, has_audio, audio_fade):
     lines = []
     concat_inputs = []
     for index, item in enumerate(keep_ranges):
@@ -162,9 +168,20 @@ def build_filter_script(keep_ranges, has_audio):
         )
         concat_inputs.append(f"[v{index}]")
         if has_audio:
-            lines.append(
-                f"[0:a]atrim=start={item['start']}:end={item['end']},asetpts=PTS-STARTPTS[a{index}]"
+            duration = round(item["end"] - item["start"], 3)
+            audio_chain = (
+                f"[0:a]atrim=start={item['start']}:end={item['end']},asetpts=PTS-STARTPTS"
             )
+            if audio_fade > 0:
+                fade_duration = min(audio_fade, max(0.0, duration / 2.0 - 0.001))
+                if fade_duration > 0:
+                    fade_out_start = max(0.0, duration - fade_duration)
+                    audio_chain += (
+                        f",afade=t=in:st=0:d={fade_duration:.3f}"
+                        f",afade=t=out:st={fade_out_start:.3f}:d={fade_duration:.3f}"
+                    )
+            audio_chain += f"[a{index}]"
+            lines.append(audio_chain)
             concat_inputs.append(f"[a{index}]")
 
     if has_audio:
@@ -194,6 +211,7 @@ def write_plan(work_dir, args, metadata, delete_ranges, keep_ranges, filter_scri
         "keep_ranges": keep_ranges,
         "pad_before": args.pad_before,
         "pad_after": args.pad_after,
+        "audio_fade": args.audio_fade,
     }
     plan_path.write_text(
         json.dumps(plan_payload, ensure_ascii=False, indent=2),
@@ -296,7 +314,7 @@ def main():
     if not keep_ranges:
         raise SystemExit("Delete ranges would remove the entire video.")
 
-    filter_script = build_filter_script(keep_ranges, has_audio)
+    filter_script = build_filter_script(keep_ranges, has_audio, args.audio_fade)
     work_dir = args.work_dir or args.output_video.with_name(f"{args.output_video.stem}_plan")
     metadata = {"duration": round(duration, 3), "has_audio": has_audio}
     plan_path, filter_path, command_path = write_plan(
