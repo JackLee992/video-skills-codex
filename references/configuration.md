@@ -23,7 +23,7 @@ ffmpeg -hide_banner -filters | Select-String subtitles
 
 The `subtitles` filter should exist. If it does not, the build likely lacks `libass` support and subtitle burn-in will fail.
 
-## Volcengine Credentials
+## Transcription Backends
 
 1. Copy:
 ```text
@@ -35,15 +35,43 @@ to:
 ```
 2. Fill in:
 ```dotenv
-VOLCENGINE_APP_ID=your_app_id_here
-VOLCENGINE_ACCESS_TOKEN=your_access_token_here
-VOLCENGINE_SECRET=optional_secret_here
+TRANSCRIBE_BACKEND=auto
+TRANSCRIBE_LANGUAGE=auto
+
+FASTER_WHISPER_MODEL=tiny
+FASTER_WHISPER_DEVICE=auto
+FASTER_WHISPER_COMPUTE_TYPE=int8
+
+WHISPER_CPP_CLI=whisper-cli
+WHISPER_CPP_MODEL=
+
+VOSK_MODEL_PATH=
+
+OPENAI_API_KEY=
+OPENAI_TRANSCRIBE_MODEL=whisper-1
+OPENAI_BASE_URL=https://api.openai.com/v1
+
+VOLCENGINE_APP_ID=
+VOLCENGINE_ACCESS_TOKEN=
+VOLCENGINE_SECRET=
 VOLCENGINE_RESOURCE_ID=volc.bigasr.auc_turbo
 ```
 3. Re-run:
 ```powershell
 python .codex/skills/video-skills/scripts/check_video_env.py
 ```
+
+4. Optionally inspect backend readiness directly:
+```powershell
+python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
+```
+
+## Local Backend Notes
+
+- `faster-whisper`: install the optional Python package into the environment used by Codex. The default model is `tiny` so the first local setup is smaller and faster.
+- `whisper.cpp`: install `whisper-cli` and set `WHISPER_CPP_MODEL` to a local GGML model file.
+- `Vosk`: install the optional Python package and point `VOSK_MODEL_PATH` at an unpacked local model directory.
+- `auto` mode prefers local backends in this order: `faster-whisper`, `whisper.cpp`, `Vosk`, then the cloud backends.
 
 ## Where To Get Volcengine Values
 
@@ -57,5 +85,6 @@ python .codex/skills/video-skills/scripts/check_video_env.py
 - `ffmpeg` and `ffprobe` resolve successfully
 - `ffmpeg -filters` includes `subtitles`
 - `.env` exists
-- `VOLCENGINE_APP_ID` is configured
-- `VOLCENGINE_ACCESS_TOKEN` is configured
+- at least one transcription backend shows as ready
+- if using `whisper.cpp`, `WHISPER_CPP_MODEL` points to a valid local file
+- if using `Vosk`, `VOSK_MODEL_PATH` points to a valid local directory

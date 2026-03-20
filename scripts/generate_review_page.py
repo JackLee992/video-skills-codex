@@ -627,6 +627,11 @@ def parse_args():
         required=True,
         help="Directory containing subtitles_with_time.json and cut_candidates.json.",
     )
+    parser.add_argument(
+        "--subtitles-path",
+        type=Path,
+        help="Optional subtitle JSON path. Defaults to artifacts_dir/subtitles_with_time.json.",
+    )
     parser.add_argument("--output-html", type=Path, required=True, help="Output HTML file.")
     parser.add_argument("--page-title", default="视频审核页", help="HTML page title.")
     parser.add_argument(
@@ -725,7 +730,7 @@ def build_auto_selection_payload(source_video, segments, output_name):
 
 def main():
     args = parse_args()
-    subtitles_path = args.artifacts_dir / "subtitles_with_time.json"
+    subtitles_path = args.subtitles_path or (args.artifacts_dir / "subtitles_with_time.json")
     cut_candidates_path = args.artifacts_dir / "cut_candidates.json"
 
     if not subtitles_path.exists():

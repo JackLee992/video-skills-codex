@@ -12,8 +12,9 @@ This skill is designed for short talking-head and spoken videos where the safest
 
 It now includes:
 
-- environment checks for `ffmpeg`, `ffprobe`, Python, Node, and Volcengine credentials
-- Volcengine / Doubao Speech transcription
+- environment checks for `ffmpeg`, `ffprobe`, Python, Node, and transcription backend readiness
+- multi-backend transcription with local-first auto selection
+- `faster-whisper`, `whisper.cpp`, `Vosk`, OpenAI, and Volcengine backend support
 - normalized transcript artifacts for review
 - a local HTML review page
 - `srt` export
@@ -37,6 +38,8 @@ It now includes:
 
 | Script | Purpose |
 | --- | --- |
+| `scripts/transcribe_audio.py` | Pick a transcription backend and write normalized transcript JSON |
+| `scripts/apply_subtitle_corrections.py` | Apply human-reviewed subtitle text fixes and write corrected subtitle artifacts |
 | `scripts/check_video_env.py` | Validate local tooling and `.env` configuration |
 | `scripts/volcengine_transcribe.py` | Send audio to Volcengine speech recognition |
 | `scripts/prepare_video_artifacts.py` | Generate normalized subtitle and cut-candidate artifacts |
@@ -58,6 +61,12 @@ Then run the default end-to-end workflow:
 
 ```bash
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
+```
+
+The default transcription backend is now `auto`, which prefers local backends before cloud backends. To force a specific backend, add for example:
+
+```bash
+python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --transcription-backend faster-whisper --overwrite
 ```
 
 This will:
@@ -92,6 +101,12 @@ python .codex/skills/video-skills/scripts/check_video_env.py
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
 ```
 
+List backend readiness:
+
+```bash
+python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
+```
+
 ### 3. Manual review workflow
 
 Generate the HTML review page:
@@ -112,6 +127,41 @@ Execute the reviewed cut plan:
 python .codex/skills/video-skills/scripts/execute_cut_plan.py --video-path input.mp4 --selection-json review.selected.json --output-video output_cleaned.mp4 --audio-fade 0.04 --overwrite
 ```
 
+### 4. Codex manual correction workflow
+
+If you want Codex to do a second-pass typo review without any API key:
+
+1. Run the local transcription workflow first.
+2. Ask Codex to review:
+   - `transcript_artifacts/subtitles_with_time.json`
+   - `transcript_artifacts/readable.txt`
+   - optional `transcript_artifacts/subtitles_words.json`
+3. Save the reviewed fixes in a JSON file such as:
+
+```json
+[
+  {"id": 3, "corrected_text": "正确字幕文本", "note": "修正专有名词"},
+  {"id": 7, "corrected_text": "另一条修正后的字幕"}
+]
+```
+
+4. Apply the corrections:
+
+```bash
+python .codex/skills/video-skills/scripts/apply_subtitle_corrections.py \
+  --subtitles-path transcript_artifacts/subtitles_with_time.json \
+  --corrections-json subtitle_corrections.json
+```
+
+This writes:
+
+- `subtitles_with_time.corrected.json`
+- `readable.corrected.txt`
+- `full_text.corrected.txt`
+- `subtitle_corrections.report.md`
+
+If the corrected subtitle JSON exists, `process_video.py` and `generate_review_page.py` will automatically prefer it for SRT export and review-page display.
+
 ## Output Structure
 
 ```text
@@ -120,15 +170,19 @@ output/YYYYMMDD_project/
     input.mp4
   2_transcript/
     audio.mp3
-    volcengine_result.json
-    volcengine_result.meta.json
+    transcript_result.json
+    transcript_result.meta.json
     transcript_artifacts/
       subtitles_with_time.json
+      subtitles_with_time.corrected.json
       subtitles_words.json
       readable.txt
+      readable.corrected.txt
       full_text.txt
+      full_text.corrected.txt
       cut_candidates.json
       manifest.json
+      subtitle_corrections.report.md
   3_review/
     review.html
     review.auto-selected.json
@@ -147,22 +201,64 @@ output/YYYYMMDD_project/
 - After removing obvious silence and false starts, do a semantic de-duplication pass.
 - If cuts sound too abrupt, use `--audio-fade 0.04` to `0.05`.
 
-## Credentials
+## Backend Configuration
 
 Copy `.env.example` to `.env` and fill in:
 
 ```dotenv
+TRANSCRIBE_BACKEND=auto
+TRANSCRIBE_LANGUAGE=auto
+
+FASTER_WHISPER_MODEL=tiny
+FASTER_WHISPER_DEVICE=auto
+FASTER_WHISPER_COMPUTE_TYPE=int8
+
+WHISPER_CPP_CLI=whisper-cli
+WHISPER_CPP_MODEL=/absolute/path/to/ggml-model.bin
+
+VOSK_MODEL_PATH=/absolute/path/to/vosk-model
+
+OPENAI_API_KEY=...
+OPENAI_TRANSCRIBE_MODEL=whisper-1
+
 VOLCENGINE_APP_ID=...
 VOLCENGINE_ACCESS_TOKEN=...
-VOLCENGINE_SECRET=optional
 VOLCENGINE_RESOURCE_ID=volc.bigasr.auc_turbo
 ```
+
+Backend notes:
+
+- `auto` prefers `faster-whisper`, then `whisper.cpp`, then `Vosk`, then the cloud backends.
+- `faster-whisper` and `Vosk` need optional Python packages installed in the active environment.
+- The default `faster-whisper` model is `tiny` to keep first-run local setup lightweight. Increase it later if you want better accuracy.
+- `whisper.cpp` needs `whisper-cli` plus a local GGML model file.
+- OpenAI defaults to `whisper-1` because timestamp support fits this pipeline best.
+
+## Current Local Backend Guidance
+
+Current real-world Chinese talking-head tests on this machine showed a clear pattern:
+
+- `whisper.cpp` usually gave the best subtitle text among the local backends on short Chinese talking-head and vlog samples.
+- `faster-whisper` was very close, and was usually the best overall fit for this skill because it also provides word-level timestamps.
+- `Vosk` worked as a fully local fallback, but text quality was noticeably weaker.
+
+That is why the default `auto` mode still prefers `faster-whisper` first:
+
+- this skill is not only a subtitle exporter; it also builds cut suggestions and review artifacts
+- `faster-whisper` currently gives the best balance of text quality plus word-level timing for later edit steps
+- `whisper.cpp` is a strong text-first fallback and is often worth forcing when you care more about subtitle text than word-level edit precision
+
+Practical recommendation:
+
+- Use `auto` for the normal editing workflow.
+- Use `--transcription-backend whisper-cpp` when subtitle text quality matters more than word-level timing.
+- Use the Codex manual correction workflow after local ASR when you want the most stable no-key result.
 
 ## References
 
 - `SKILL.md`
+- `references/benchmarking.md`
 - `references/workflow.md`
 - `references/review-page.md`
 - `references/correction-rules.md`
 - `references/configuration.md`
-

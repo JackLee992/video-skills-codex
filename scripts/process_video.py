@@ -80,10 +80,21 @@ def parse_args():
         help="Remove sentence-ending punctuation when exporting SRT.",
     )
     parser.add_argument(
+        "--transcription-backend",
+        choices=["auto", "faster-whisper", "whisper-cpp", "vosk", "volcengine", "openai"],
+        default=os.environ.get("TRANSCRIBE_BACKEND", "auto"),
+        help="Transcription backend. auto prefers local backends before cloud backends.",
+    )
+    parser.add_argument(
+        "--language",
+        default=os.environ.get("TRANSCRIBE_LANGUAGE", "auto"),
+        help="Language hint passed to supported transcription backends.",
+    )
+    parser.add_argument(
         "--transcribe-timeout",
         type=int,
         default=300,
-        help="Timeout in seconds passed through to volcengine_transcribe.py.",
+        help="Timeout in seconds passed through to cloud transcription backends.",
     )
     return parser.parse_args()
 
@@ -189,9 +200,10 @@ def main():
     python_exe = Path(sys.executable).resolve()
 
     audio_path = transcript_dir / "audio.mp3"
-    transcript_json = transcript_dir / "volcengine_result.json"
-    transcript_meta_json = transcript_dir / "volcengine_result.meta.json"
+    transcript_json = transcript_dir / "transcript_result.json"
+    transcript_meta_json = transcript_dir / "transcript_result.meta.json"
     subtitles_json = artifacts_dir / "subtitles_with_time.json"
+    corrected_subtitles_json = artifacts_dir / "subtitles_with_time.corrected.json"
     cut_candidates_json = artifacts_dir / "cut_candidates.json"
     review_html = review_dir / "review.html"
     auto_selection_json = review_dir / "review.auto-selected.json"
@@ -227,13 +239,17 @@ def main():
         run_command(
             [
                 os.fspath(python_exe),
-                os.fspath(scripts_dir / "volcengine_transcribe.py"),
+                os.fspath(scripts_dir / "transcribe_audio.py"),
                 "--audio-path",
                 os.fspath(audio_path),
                 "--output",
                 os.fspath(transcript_json),
                 "--metadata-output",
                 os.fspath(transcript_meta_json),
+                "--backend",
+                args.transcription_backend,
+                "--language",
+                args.language,
                 "--timeout",
                 str(args.transcribe_timeout),
             ]
@@ -256,11 +272,15 @@ def main():
     else:
         print(f"Reuse existing transcript artifacts: {artifacts_dir}")
 
+    subtitles_for_output = corrected_subtitles_json if corrected_subtitles_json.exists() else subtitles_json
+    if subtitles_for_output == corrected_subtitles_json:
+        print(f"Use corrected subtitles: {corrected_subtitles_json}")
+
     if args.overwrite or not srt_path.exists():
         command = [
             os.fspath(python_exe),
             os.fspath(scripts_dir / "export_srt.py"),
-            os.fspath(subtitles_json),
+            os.fspath(subtitles_for_output),
             "--output",
             os.fspath(srt_path),
         ]
@@ -278,6 +298,8 @@ def main():
             os.fspath(working_video),
             "--artifacts-dir",
             os.fspath(artifacts_dir),
+            "--subtitles-path",
+            os.fspath(subtitles_for_output),
             "--output-html",
             os.fspath(review_html),
         ]
@@ -342,12 +364,16 @@ def main():
         "working_video": str(working_video),
         "project_dir": str(project_dir),
         "review_only": args.review_only,
+        "transcription_backend_requested": args.transcription_backend,
+        "language_requested": args.language,
         "selection_json_used": str(selection_json),
         "artifacts": {
             "audio": str(audio_path),
             "transcript_json": str(transcript_json),
             "transcript_meta_json": str(transcript_meta_json),
             "subtitles_json": str(subtitles_json),
+            "subtitles_json_used": str(subtitles_for_output),
+            "corrected_subtitles_json": str(corrected_subtitles_json) if corrected_subtitles_json.exists() else "",
             "cut_candidates_json": str(cut_candidates_json),
             "review_html": str(review_html),
             "auto_selection_json": str(auto_selection_json),

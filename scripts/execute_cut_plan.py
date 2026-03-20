@@ -284,6 +284,17 @@ def run_ffmpeg(args, metadata, filter_path):
         raise SystemExit(f"ffmpeg failed with exit code {completed.returncode}")
 
 
+def copy_passthrough_output(args):
+    args.output_video.parent.mkdir(parents=True, exist_ok=True)
+    if args.output_video.exists():
+        if args.overwrite:
+            args.output_video.unlink()
+        else:
+            raise SystemExit(f"Output video already exists: {args.output_video}")
+    shutil.copy2(args.video_path.resolve(), args.output_video.resolve())
+    print(f"No delete ranges selected. Copied source video to: {args.output_video.resolve()}")
+
+
 def main():
     args = parse_args()
     if not args.video_path.exists():
@@ -297,7 +308,8 @@ def main():
 
     selected_segments = load_selected_segments(args.selection_json)
     if not selected_segments:
-        raise SystemExit("No selected segments found in the selection JSON.")
+        copy_passthrough_output(args)
+        return 0
 
     probe = ffprobe_metadata(ffprobe_path, args.video_path.resolve())
     duration = float(probe["format"]["duration"])
@@ -308,7 +320,8 @@ def main():
         selected_segments, duration, args.pad_before, args.pad_after
     )
     if not delete_ranges:
-        raise SystemExit("No valid delete ranges after normalization.")
+        copy_passthrough_output(args)
+        return 0
 
     keep_ranges = build_keep_ranges(delete_ranges, duration)
     if not keep_ranges:

@@ -3,15 +3,14 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 from env_utils import load_dotenv
-
-
-DEFAULT_RESOURCE_ID = "volc.bigasr.auc_turbo"
+from transcription_backends import get_backend_statuses
 
 
 def resolve_python_path():
@@ -70,8 +69,12 @@ def probe_ffmpeg_features(ffmpeg_path):
             check=False,
         )
         combined = f"{filters.stdout}\n{filters.stderr}".lower()
-        features["subtitles_filter"] = " subtitles " in combined or "\n... subtitles" in combined
-        features["ass_filter"] = " ass " in combined or "\n... ass " in combined
+        features["subtitles_filter"] = bool(
+            re.search(r"^\s*\S+\s+subtitles\s+\S+", combined, re.MULTILINE)
+        )
+        features["ass_filter"] = bool(
+            re.search(r"^\s*\S+\s+ass\s+\S+", combined, re.MULTILINE)
+        )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         pass
 
@@ -126,27 +129,7 @@ def build_report(hotwords_path):
         },
     ]
 
-    env_checks = []
-    for name, required in [
-        ("VOLCENGINE_APP_ID", True),
-        ("VOLCENGINE_ACCESS_TOKEN", True),
-        ("VOLCENGINE_RESOURCE_ID", False),
-    ]:
-        value = os.environ.get(name, "")
-        preview = ""
-        if value:
-            if len(value) <= 8:
-                preview = value
-            else:
-                preview = f"{value[:4]}...{value[-4:]}"
-        env_checks.append(
-            {
-                "name": name,
-                "required": required,
-                "configured": bool(value) or (name == "VOLCENGINE_RESOURCE_ID"),
-                "value_preview": preview or (DEFAULT_RESOURCE_ID if name == "VOLCENGINE_RESOURCE_ID" else ""),
-            }
-        )
+    transcription_backends = get_backend_statuses()
 
     hotwords = {
         "path": str(hotwords_path) if hotwords_path else "",
@@ -166,7 +149,11 @@ def build_report(hotwords_path):
     report = {
         "ok": True,
         "tools": tools,
-        "environment": env_checks,
+        "transcription_backends": transcription_backends,
+        "auto_selected_backend": next(
+            (item["name"] for item in transcription_backends if item["ready"]),
+            "",
+        ),
         "hotwords": hotwords,
         "dotenv": {
             "path": str(dotenv_path),
@@ -178,10 +165,9 @@ def build_report(hotwords_path):
     for tool in tools:
         if tool["required"] and not tool["path"]:
             report["ok"] = False
-    for item in env_checks:
-        if item["required"] and not item["configured"]:
-            report["ok"] = False
     if ffmpeg_path and not ffmpeg_features["subtitles_filter"]:
+        report["ok"] = False
+    if not any(item["ready"] for item in transcription_backends):
         report["ok"] = False
     if hotwords_path and not hotwords["exists"]:
         report["ok"] = False
@@ -214,11 +200,17 @@ def print_human_report(report):
         print(f"[{state}] dotenv: {dotenv['path']}")
         if dotenv.get("loaded_keys"):
             print(f"  loaded: {', '.join(dotenv['loaded_keys'])}")
-    for item in report["environment"]:
-        state = "OK" if item["configured"] else "MISSING"
-        print(f"[{state}] env: {item['name']}")
-        if item["value_preview"]:
-            print(f"  value: {item['value_preview']}")
+    print("")
+    for item in report.get("transcription_backends", []):
+        state = "OK" if item["ready"] else "MISSING"
+        print(f"[{state}] backend: {item['name']} ({item['kind']})")
+        for key, value in item.get("details", {}).items():
+            if value not in ("", None, []):
+                print(f"  {key}: {value}")
+        for reason in item.get("reasons", []):
+            print(f"  note: {reason}")
+    if report.get("auto_selected_backend"):
+        print(f"Auto backend: {report['auto_selected_backend']}")
     if report["hotwords"]["path"]:
         state = "OK" if report["hotwords"]["exists"] else "MISSING"
         print(f"[{state}] hotwords: {report['hotwords']['path']}")

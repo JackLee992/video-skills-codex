@@ -10,6 +10,14 @@ This skill folds the original `videocut-skills` ideas into one Codex-friendly wo
 
 The original repo leans on several Claude-specific folders and local review servers. This Codex adaptation keeps the reusable parts that matter most in terminal-driven work: environment checks, transcription, normalized artifacts, review heuristics, and export helpers.
 
+## Backend Selection Notes
+
+- `auto` currently prefers `faster-whisper` first because this skill benefits from word-level timestamps during later cut review and cleanup steps.
+- On current Chinese talking-head samples, `whisper.cpp` often produces slightly better subtitle text than the default `faster-whisper` setup.
+- Use `--transcription-backend whisper-cpp` when text quality matters more than word-level timing.
+- Use `--transcription-backend faster-whisper` when you want the best balance between subtitle quality and word-level edit support.
+- Keep `Vosk` as an offline fallback when you need a fully local backup path and can tolerate lower subtitle accuracy.
+
 ## Recommended Output Layout
 ```text
 output/YYYYMMDD_project/
@@ -17,15 +25,19 @@ output/YYYYMMDD_project/
     input.mp4
   2_transcript/
     audio.mp3
-    volcengine_result.json
-    volcengine_result.meta.json
+    transcript_result.json
+    transcript_result.meta.json
     transcript_artifacts/
       subtitles_with_time.json
+      subtitles_with_time.corrected.json
       subtitles_words.json
       readable.txt
+      readable.corrected.txt
       full_text.txt
+      full_text.corrected.txt
       cut_candidates.json
       manifest.json
+      subtitle_corrections.report.md
   3_review/
     reviewed_subtitles.json
     video.srt
@@ -65,6 +77,8 @@ ffmpeg -i input.mp4 -vf "subtitles='video.srt':force_style='FontName=Microsoft Y
 python .codex/skills/video-skills/scripts/generate_review_page.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-html review.html
 ```
 
+If `subtitles_with_time.corrected.json` exists, the review page and later subtitle export steps should prefer that corrected file.
+
 ### Build a semantic first-pass delete list
 ```bash
 python .codex/skills/video-skills/scripts/semantic_cut_review_helper.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-json review.semantic-selected.json
@@ -81,6 +95,8 @@ python .codex/skills/video-skills/scripts/serve_review.py --root output/20260318
 ```bash
 python .codex/skills/video-skills/scripts/execute_cut_plan.py --video-path input.mp4 --selection-json review.selected.json --output-video output_cleaned.mp4 --audio-fade 0.04 --overwrite
 ```
+
+When the selected segment list is empty, the current workflow will copy the source video through to the output path instead of failing.
 
 ### Export a frame-accurate cleaned clip
 ```bash

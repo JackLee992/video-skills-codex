@@ -11,9 +11,13 @@ DEFAULT_FILLERS = ["嗯", "呃", "啊", "那个", "就是", "然后", "然后呢
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Normalize a Volcengine transcript into subtitle and cut-review artifacts."
+        description="Normalize a supported transcript JSON into subtitle and cut-review artifacts."
     )
-    parser.add_argument("input_json", type=Path, help="Volcengine transcript JSON.")
+    parser.add_argument(
+        "input_json",
+        type=Path,
+        help="Transcript JSON exported by any supported transcription backend.",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,

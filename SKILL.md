@@ -1,6 +1,6 @@
 ---
 name: video-skills
-description: "Transcript-first local video editing, subtitle generation, and talking-head cleanup for Codex. Use when Codex needs to prepare a video-editing environment, transcribe audio or video with Volcengine/Doubao Speech, generate or revise subtitles and SRT files, analyze pauses, fillers, and restarts for talking-head cuts, burn subtitles with ffmpeg, or turn recurring review feedback into reusable video-processing rules."
+description: "Transcript-first local video editing, subtitle generation, and talking-head cleanup for Codex. Use when Codex needs to prepare a video-editing environment, transcribe audio or video with local-first backend selection (`faster-whisper`, `whisper.cpp`, `Vosk`, OpenAI, or Volcengine), generate or revise subtitles and SRT files, analyze pauses, fillers, and restarts for talking-head cuts, burn subtitles with ffmpeg, or turn recurring review feedback into reusable video-processing rules."
 ---
 
 # Video Skills
@@ -13,39 +13,54 @@ Use this skill for local short-video workflows where text artifacts drive the ed
 python .codex/skills/video-skills/scripts/check_video_env.py
 ```
 2. Copy `.codex/skills/video-skills/.env.example` to `.codex/skills/video-skills/.env` and fill in:
-   - `VOLCENGINE_APP_ID`
-   - `VOLCENGINE_ACCESS_TOKEN`
-   - optional `VOLCENGINE_RESOURCE_ID`
+   - `TRANSCRIBE_BACKEND=auto` to prefer local backends by default
+   - local backend settings such as `FASTER_WHISPER_MODEL` (defaults to `tiny` for faster first-run setup), `WHISPER_CPP_MODEL`, or `VOSK_MODEL_PATH`
+   - optional cloud fallback settings such as `OPENAI_API_KEY` or `VOLCENGINE_APP_ID` / `VOLCENGINE_ACCESS_TOKEN`
 3. For a one-command end-to-end run, use:
 ```bash
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
 ```
 This creates a dated working folder under `output/`, extracts audio, transcribes it, prepares review artifacts, exports `srt`, generates `review.html`, builds a semantic first-pass delete list, and renders `output_cleaned.mp4`.
 Use `--selection-strategy semantic` if you want the one-command flow to render directly from the helper-generated semantic selection instead of the page's default auto selection.
+Use `--transcription-backend <name>` when you want to force a specific backend instead of the default `auto` mode.
 4. Extract audio manually when you need a more customized flow:
 ```bash
 ffmpeg -i input.mp4 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 128k -y audio.mp3
 ```
-5. Transcribe with Volcengine/Doubao Speech:
+5. List backend readiness when you need to decide what to use:
 ```bash
-python .codex/skills/video-skills/scripts/volcengine_transcribe.py --audio-path audio.mp3 --output volcengine_result.json
+python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 ```
-6. Prepare reusable artifacts for review:
+6. Transcribe with the unified backend runner:
 ```bash
-python .codex/skills/video-skills/scripts/prepare_video_artifacts.py volcengine_result.json --output-dir transcript_artifacts
+python .codex/skills/video-skills/scripts/transcribe_audio.py --audio-path audio.mp3 --output transcript_result.json --backend auto
 ```
-7. Generate a local review page when a human should approve deletions:
+7. Prepare reusable artifacts for review:
+```bash
+python .codex/skills/video-skills/scripts/prepare_video_artifacts.py transcript_result.json --output-dir transcript_artifacts
+```
+8. Generate a local review page when a human should approve deletions:
 ```bash
 python .codex/skills/video-skills/scripts/generate_review_page.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-html review.html
 ```
-8. Export `srt` after review:
+9. Export `srt` after review:
 ```bash
 python .codex/skills/video-skills/scripts/export_srt.py transcript_artifacts/subtitles_with_time.json --output video.srt
 ```
-9. Generate a conservative semantic first-pass delete list when the default page suggestions are too literal:
+10. Generate a conservative semantic first-pass delete list when the default page suggestions are too literal:
 ```bash
 python .codex/skills/video-skills/scripts/semantic_cut_review_helper.py --video-path input.mp4 --artifacts-dir transcript_artifacts --output-json review.semantic-selected.json
 ```
+
+11. If you want Codex to do a no-key second-pass typo review, ask Codex to inspect:
+   - `transcript_artifacts/subtitles_with_time.json`
+   - `transcript_artifacts/readable.txt`
+   - optional `transcript_artifacts/subtitles_words.json`
+   Then apply the reviewed fixes with:
+```bash
+python .codex/skills/video-skills/scripts/apply_subtitle_corrections.py --subtitles-path transcript_artifacts/subtitles_with_time.json --corrections-json subtitle_corrections.json
+```
+When `subtitles_with_time.corrected.json` exists, the workflow will prefer it for SRT export and the review page.
 
 ## Working Conventions
 - Prefer a transcript-first workflow. Do not start cutting blindly from waveform or preview alone.
@@ -60,13 +75,13 @@ output/YYYYMMDD_project/
 ```
 - Save machine-generated artifacts before manual edits so the pipeline can be rerun.
 - If a task needs network access or external APIs and the environment blocks it, request approval instead of silently failing.
-- `scripts/volcengine_transcribe.py` will auto-read `.codex/skills/video-skills/.env` if present.
+- `scripts/transcribe_audio.py` will auto-read `.codex/skills/video-skills/.env` if present.
 - Before burning subtitles, ensure `ffmpeg -filters` includes `subtitles`; missing support usually means the build lacks `libass`.
 - On Windows, if `ffmpeg` was installed by WinGet in the current session and the bare command still fails, reopen the terminal or use `%LOCALAPPDATA%\\Microsoft\\WinGet\\Links\\ffmpeg.exe`.
 
 ## Subtitle Workflow
 1. Produce or locate a clean audio source.
-2. Run transcription with `scripts/volcengine_transcribe.py`.
+2. Run transcription with `scripts/transcribe_audio.py`.
 3. Run `scripts/prepare_video_artifacts.py` to generate:
    - `subtitles_with_time.json`
    - `subtitles_words.json`
