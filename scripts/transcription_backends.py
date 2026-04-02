@@ -443,9 +443,12 @@ def get_backend_statuses(args=None):
     )
 
     whisper_cpp_cli = (
-        os.environ.get("WHISPER_CPP_CLI") or resolve_tool_path(DEFAULT_WHISPER_CPP_CLI) or ""
+        getattr(args, "whisper_cpp_cli", "")
+        or os.environ.get("WHISPER_CPP_CLI")
+        or resolve_tool_path(DEFAULT_WHISPER_CPP_CLI)
+        or ""
     )
-    whisper_cpp_model = os.environ.get("WHISPER_CPP_MODEL", "")
+    whisper_cpp_model = getattr(args, "whisper_cpp_model", "") or os.environ.get("WHISPER_CPP_MODEL", "")
     whisper_cpp_reasons = []
     if not whisper_cpp_cli:
         whisper_cpp_reasons.append("whisper-cli not found. Set WHISPER_CPP_CLI or add whisper-cli to PATH.")
