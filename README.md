@@ -182,6 +182,31 @@ This also fits the new local-first flow well:
 2. rerun with `quality` only when the video matters enough to justify a slower pass
 3. ask Codex to do manual subtitle correction on the resulting artifacts
 
+## Real Benchmark
+
+The current Apple Silicon benchmark was measured on `2026-04-02` on an `Apple M1 Pro 16GB` machine using this real Chinese video:
+
+- `c在中央美术学院上学是怎样的一种体验？.mp4`
+- duration: `396.57s`
+- command style: `transcribe_audio.py --backend whisperkit --language zh`
+
+| Profile | Model | Real command time | Effective speed | Estimated time for 1h video | Notes |
+| --- | --- | ---: | ---: | ---: | --- |
+| `fast` | WhisperKit `base` | `41.54s` | `9.55x realtime` | `377.1s` (`6m 17s`) | Best default tradeoff for speed and acceptable Chinese quality. |
+| `quality` | WhisperKit `small` | `42.23s` | `9.39x realtime` | `383.4s` (`6m 23s`) | Similar speed, but stronger Chinese keyword recovery. |
+
+Quality notes from this same video:
+
+- `quality` recovered `中央美院` `6` times, while `fast` recovered `0` times.
+- `quality` also recovered more `美术馆`, `就业`, and `雕塑` mentions than `fast`.
+- `quality` still produced some proper-noun hallucinations, so it is best treated as a stronger draft before Codex manual correction.
+
+Practical takeaway:
+
+- Use `fast` as the default profile for everyday local work.
+- Use `quality` when the video matters enough to justify a second pass.
+- On this machine, both profiles suggest that a `1h` Chinese talking-head video will usually finish in about `6.3` to `6.4` minutes.
+
 ## Output Structure
 
 ```text
