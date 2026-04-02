@@ -81,9 +81,15 @@ def parse_args():
     )
     parser.add_argument(
         "--transcription-backend",
-        choices=["auto", "faster-whisper", "whisper-cpp", "vosk", "volcengine", "openai"],
+        choices=["auto", "whisperkit", "faster-whisper", "whisper-cpp", "vosk", "volcengine", "openai"],
         default=os.environ.get("TRANSCRIBE_BACKEND", "auto"),
         help="Transcription backend. auto prefers local backends before cloud backends.",
+    )
+    parser.add_argument(
+        "--whisperkit-profile",
+        choices=["fast", "quality"],
+        default=os.environ.get("WHISPERKIT_PROFILE", "fast"),
+        help="Profile passed through to the WhisperKit backend.",
     )
     parser.add_argument(
         "--language",
@@ -248,6 +254,8 @@ def main():
                 os.fspath(transcript_meta_json),
                 "--backend",
                 args.transcription_backend,
+                "--whisperkit-profile",
+                args.whisperkit_profile,
                 "--language",
                 args.language,
                 "--timeout",

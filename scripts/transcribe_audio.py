@@ -12,6 +12,7 @@ from transcription_backends import (
     DEFAULT_FASTER_WHISPER_MODEL,
     DEFAULT_OPENAI_BASE_URL,
     DEFAULT_OPENAI_MODEL,
+    DEFAULT_WHISPERKIT_PROFILE,
     get_backend_statuses,
     run_selected_backend,
 )
@@ -120,6 +121,28 @@ def parse_args():
         "--whisper-cpp-no-gpu",
         action="store_true",
         help="Disable GPU acceleration for whisper.cpp.",
+    )
+
+    parser.add_argument(
+        "--whisperkit-cli",
+        default="",
+        help="Override the WhisperKit CLI path. Defaults to WHISPERKIT_CLI or whisperkit-cli in PATH.",
+    )
+    parser.add_argument(
+        "--whisperkit-profile",
+        choices=["fast", "quality"],
+        default="",
+        help=f"WhisperKit profile. Defaults to WHISPERKIT_PROFILE or {DEFAULT_WHISPERKIT_PROFILE}.",
+    )
+    parser.add_argument(
+        "--whisperkit-model-path",
+        default="",
+        help="Override the WhisperKit model folder path for the selected profile.",
+    )
+    parser.add_argument(
+        "--whisperkit-tokenizer-path",
+        default="",
+        help="Override the WhisperKit tokenizer folder path.",
     )
 
     parser.add_argument(

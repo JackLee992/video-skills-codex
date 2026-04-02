@@ -14,7 +14,7 @@ It now includes:
 
 - environment checks for `ffmpeg`, `ffprobe`, Python, Node, and transcription backend readiness
 - multi-backend transcription with local-first auto selection
-- `faster-whisper`, `whisper.cpp`, `Vosk`, OpenAI, and Volcengine backend support
+- `WhisperKit`, `faster-whisper`, `whisper.cpp`, `Vosk`, OpenAI, and Volcengine backend support
 - normalized transcript artifacts for review
 - a local HTML review page
 - `srt` export
@@ -63,10 +63,17 @@ Then run the default end-to-end workflow:
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --overwrite
 ```
 
-The default transcription backend is now `auto`, which prefers local backends before cloud backends. To force a specific backend, add for example:
+The default transcription backend is now `auto`, which prefers local backends before cloud backends. On Apple Silicon, `auto` can now use `WhisperKit` when it is configured. To force a specific backend, add for example:
 
 ```bash
 python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --transcription-backend faster-whisper --overwrite
+```
+
+To use the new WhisperKit profiles explicitly:
+
+```bash
+python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --transcription-backend whisperkit --whisperkit-profile fast --overwrite
+python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp4 --transcription-backend whisperkit --whisperkit-profile quality --overwrite
 ```
 
 This will:
@@ -106,6 +113,11 @@ List backend readiness:
 ```bash
 python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 ```
+
+On Apple Silicon, the recommended split is:
+
+- `fast` -> WhisperKit `base`
+- `quality` -> WhisperKit `small`
 
 ### 3. Manual review workflow
 
@@ -162,6 +174,12 @@ This writes:
 
 If the corrected subtitle JSON exists, `process_video.py` and `generate_review_page.py` will automatically prefer it for SRT export and review-page display.
 
+This also fits the new local-first flow well:
+
+1. run `whisperkit` with `fast` for the first pass
+2. rerun with `quality` only when the video matters enough to justify a slower pass
+3. ask Codex to do manual subtitle correction on the resulting artifacts
+
 ## Output Structure
 
 ```text
@@ -208,6 +226,12 @@ Copy `.env.example` to `.env` and fill in:
 ```dotenv
 TRANSCRIBE_BACKEND=auto
 TRANSCRIBE_LANGUAGE=auto
+
+WHISPERKIT_CLI=whisperkit-cli
+WHISPERKIT_PROFILE=fast
+WHISPERKIT_TOKENIZER_PATH=/absolute/path/to/whisperkit-tokenizers
+WHISPERKIT_FAST_MODEL_PATH=/absolute/path/to/openai_whisper-base
+WHISPERKIT_QUALITY_MODEL_PATH=/absolute/path/to/openai_whisper-small
 
 FASTER_WHISPER_MODEL=tiny
 FASTER_WHISPER_DEVICE=auto

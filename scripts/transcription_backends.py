@@ -27,6 +27,7 @@ from volcengine_transcribe import (
 
 TRANSCRIPT_SCHEMA_VERSION = "codex.video-transcript.v1"
 DEFAULT_AUTO_BACKEND_ORDER = [
+    "whisperkit",
     "faster-whisper",
     "whisper-cpp",
     "vosk",
@@ -40,12 +41,19 @@ DEFAULT_FASTER_WHISPER_COMPUTE_TYPE = "int8"
 DEFAULT_OPENAI_MODEL = "whisper-1"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_WHISPER_CPP_CLI = "whisper-cli"
+DEFAULT_WHISPERKIT_CLI = "whisperkit-cli"
+DEFAULT_WHISPERKIT_PROFILE = "fast"
 DEFAULT_VOSK_SAMPLE_RATE = 16000
 TERMINAL_PUNCTUATION = ".!?。！？"
 
 
 def clean_text(value):
     return re.sub(r"\s+", " ", (value or "")).strip()
+
+
+def clean_whisperkit_text(value):
+    cleaned = re.sub(r"<\|[^|>]+\|>", " ", value or "")
+    return clean_text(cleaned)
 
 
 def env_flag(name, default=False):
@@ -360,10 +368,59 @@ def build_status(name, kind, ready, details=None, reasons=None):
     return status
 
 
-def get_backend_statuses():
+def get_backend_statuses(args=None):
     load_dotenv()
 
     statuses = []
+
+    whisperkit_cli = (
+        getattr(args, "whisperkit_cli", "")
+        or os.environ.get("WHISPERKIT_CLI")
+        or resolve_tool_path(DEFAULT_WHISPERKIT_CLI)
+        or ""
+    )
+    whisperkit_profile = getattr(args, "whisperkit_profile", "") or os.environ.get(
+        "WHISPERKIT_PROFILE", DEFAULT_WHISPERKIT_PROFILE
+    )
+    whisperkit_tokenizer = getattr(args, "whisperkit_tokenizer_path", "") or os.environ.get(
+        "WHISPERKIT_TOKENIZER_PATH", ""
+    )
+    whisperkit_model_path = getattr(args, "whisperkit_model_path", "") or os.environ.get(
+        "WHISPERKIT_MODEL_PATH",
+        os.environ.get(
+            "WHISPERKIT_FAST_MODEL_PATH" if whisperkit_profile == "fast" else "WHISPERKIT_QUALITY_MODEL_PATH",
+            "",
+        ),
+    )
+    whisperkit_reasons = []
+    if not whisperkit_cli:
+        whisperkit_reasons.append("whisperkit-cli not found. Set WHISPERKIT_CLI or add whisperkit-cli to PATH.")
+    if whisperkit_profile not in {"fast", "quality"}:
+        whisperkit_reasons.append("WHISPERKIT_PROFILE must be fast or quality.")
+    if not whisperkit_tokenizer:
+        whisperkit_reasons.append("Set WHISPERKIT_TOKENIZER_PATH to a local WhisperKit tokenizer folder.")
+    elif not Path(whisperkit_tokenizer).expanduser().exists():
+        whisperkit_reasons.append(f"Configured WhisperKit tokenizer folder was not found: {whisperkit_tokenizer}")
+    if not whisperkit_model_path:
+        whisperkit_reasons.append(
+            "Set WHISPERKIT_FAST_MODEL_PATH or WHISPERKIT_QUALITY_MODEL_PATH for the chosen WhisperKit profile."
+        )
+    elif not Path(whisperkit_model_path).expanduser().exists():
+        whisperkit_reasons.append(f"Configured WhisperKit model folder was not found: {whisperkit_model_path}")
+    statuses.append(
+        build_status(
+            "whisperkit",
+            "local",
+            not whisperkit_reasons,
+            details={
+                "cli_path": whisperkit_cli,
+                "profile": whisperkit_profile,
+                "tokenizer_path": whisperkit_tokenizer,
+                "model_path": whisperkit_model_path,
+            },
+            reasons=whisperkit_reasons,
+        )
+    )
 
     faster_whisper_model = os.environ.get(
         "FASTER_WHISPER_MODEL", DEFAULT_FASTER_WHISPER_MODEL
@@ -479,8 +536,8 @@ def get_backend_statuses():
     return statuses
 
 
-def choose_backend(requested_backend):
-    statuses = get_backend_statuses()
+def choose_backend(requested_backend, args=None):
+    statuses = get_backend_statuses(args=args)
     by_name = {status["name"]: status for status in statuses}
 
     if requested_backend != "auto":
@@ -567,6 +624,68 @@ def normalize_native_utterances(raw_utterances):
                 "end_time": safe_int_ms(item.get("end_time", 0)),
                 "words": words,
                 "confidence": item.get("confidence"),
+            }
+        )
+    return utterances
+
+
+def resolve_whisperkit_profile(args):
+    profile = getattr(args, "whisperkit_profile", "") or os.environ.get(
+        "WHISPERKIT_PROFILE", DEFAULT_WHISPERKIT_PROFILE
+    )
+    if profile not in {"fast", "quality"}:
+        raise SystemExit("WhisperKit profile must be fast or quality.")
+    return profile
+
+
+def resolve_whisperkit_model_path(args, profile):
+    explicit_path = getattr(args, "whisperkit_model_path", "") or os.environ.get("WHISPERKIT_MODEL_PATH", "")
+    if explicit_path:
+        return Path(explicit_path).expanduser().resolve()
+
+    env_name = "WHISPERKIT_FAST_MODEL_PATH" if profile == "fast" else "WHISPERKIT_QUALITY_MODEL_PATH"
+    model_path = os.environ.get(env_name, "")
+    if not model_path:
+        raise SystemExit(
+            f"WhisperKit profile '{profile}' requires {env_name} or --whisperkit-model-path."
+        )
+    return Path(model_path).expanduser().resolve()
+
+
+def resolve_whisperkit_tokenizer_path(args):
+    tokenizer_path = getattr(args, "whisperkit_tokenizer_path", "") or os.environ.get(
+        "WHISPERKIT_TOKENIZER_PATH", ""
+    )
+    if not tokenizer_path:
+        raise SystemExit("WhisperKit backend requires WHISPERKIT_TOKENIZER_PATH or --whisperkit-tokenizer-path.")
+    return Path(tokenizer_path).expanduser().resolve()
+
+
+def normalize_whisperkit_segments(segments):
+    utterances = []
+    for segment in segments or []:
+        words = []
+        for raw_word in segment.get("words") or []:
+            text = clean_whisperkit_text(raw_word.get("word", ""))
+            start = raw_word.get("start")
+            end = raw_word.get("end")
+            if not text or start is None or end is None:
+                continue
+            words.append(
+                {
+                    "text": text,
+                    "start_time": seconds_to_ms(start),
+                    "end_time": seconds_to_ms(end),
+                    "confidence": raw_word.get("probability"),
+                }
+            )
+        utterances.append(
+            {
+                "text": clean_whisperkit_text(segment.get("text", "")),
+                "start_time": seconds_to_ms(segment.get("start", 0)),
+                "end_time": seconds_to_ms(segment.get("end", 0)),
+                "words": words,
+                "confidence": segment.get("avgLogprob"),
             }
         )
     return utterances
@@ -710,6 +829,80 @@ def run_faster_whisper_backend(args, selected_backend):
         "language_requested": args.language,
         "language_detected": info_language,
         "language_probability": getattr(info, "language_probability", None),
+    }
+    return payload, metadata
+
+
+def run_whisperkit_backend(args, selected_backend):
+    cli_path = (
+        getattr(args, "whisperkit_cli", "")
+        or os.environ.get("WHISPERKIT_CLI")
+        or resolve_tool_path(DEFAULT_WHISPERKIT_CLI)
+    )
+    if not cli_path:
+        raise SystemExit("WhisperKit backend requires whisperkit-cli in PATH or WHISPERKIT_CLI.")
+
+    profile = resolve_whisperkit_profile(args)
+    model_path = resolve_whisperkit_model_path(args, profile)
+    tokenizer_path = resolve_whisperkit_tokenizer_path(args)
+    if not model_path.exists():
+        raise SystemExit(f"WhisperKit model folder not found: {model_path}")
+    if not tokenizer_path.exists():
+        raise SystemExit(f"WhisperKit tokenizer folder not found: {tokenizer_path}")
+
+    with tempfile.TemporaryDirectory(prefix="whisperkit-") as tmp_dir:
+        report_dir = Path(tmp_dir) / "report"
+        report_dir.mkdir(parents=True, exist_ok=True)
+        command = [
+            os.fspath(cli_path),
+            "transcribe",
+            "--audio-path",
+            os.fspath(args.audio_path),
+            "--model-path",
+            os.fspath(model_path),
+            "--download-tokenizer-path",
+            os.fspath(tokenizer_path),
+            "--word-timestamps",
+            "--report",
+            "--report-path",
+            os.fspath(report_dir),
+        ]
+        language = args.language
+        if language and language != "auto":
+            command.extend(["--language", language])
+        completed = subprocess.run(command, capture_output=True, text=True, check=False)
+        if completed.returncode != 0:
+            message = (completed.stderr or completed.stdout or "").strip()
+            raise SystemExit(f"WhisperKit transcription failed: {message}")
+
+        json_path = report_dir / f"{args.audio_path.stem}.json"
+        if not json_path.exists():
+            raise SystemExit("WhisperKit did not produce a JSON report.")
+        response_json = json.loads(json_path.read_text(encoding="utf-8"))
+
+    utterances = normalize_whisperkit_segments(response_json.get("segments", []))
+    payload = finalize_transcript_payload(
+        selected_backend,
+        utterances,
+        text=clean_whisperkit_text(response_json.get("text", "")),
+        language=response_json.get("language", ""),
+        metadata={
+            "profile": profile,
+            "timings": response_json.get("timings", {}),
+            "seek_time": response_json.get("seekTime"),
+        },
+    )
+    metadata = {
+        "requested_backend": args.backend,
+        "selected_backend": selected_backend,
+        "source": "whisperkit",
+        "cli_path": os.fspath(cli_path),
+        "profile": profile,
+        "model_path": os.fspath(model_path),
+        "tokenizer_path": os.fspath(tokenizer_path),
+        "language_requested": args.language,
+        "language_detected": response_json.get("language", ""),
+        "timings": response_json.get("timings", {}),
     }
     return payload, metadata
 
@@ -1013,8 +1206,9 @@ def run_openai_backend(args, selected_backend):
 
 def run_selected_backend(args):
     load_dotenv()
-    selected_backend, statuses = choose_backend(args.backend)
+    selected_backend, statuses = choose_backend(args.backend, args=args)
     runners = {
+        "whisperkit": run_whisperkit_backend,
         "volcengine": run_volcengine_backend,
         "faster-whisper": run_faster_whisper_backend,
         "whisper-cpp": run_whisper_cpp_backend,

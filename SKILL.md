@@ -1,6 +1,6 @@
 ---
 name: video-skills
-description: "Transcript-first local video editing, subtitle generation, and talking-head cleanup for Codex. Use when Codex needs to prepare a video-editing environment, transcribe audio or video with local-first backend selection (`faster-whisper`, `whisper.cpp`, `Vosk`, OpenAI, or Volcengine), generate or revise subtitles and SRT files, analyze pauses, fillers, and restarts for talking-head cuts, burn subtitles with ffmpeg, or turn recurring review feedback into reusable video-processing rules."
+description: "Transcript-first local video editing, subtitle generation, and talking-head cleanup for Codex. Use when Codex needs to prepare a video-editing environment, transcribe audio or video with local-first backend selection (`WhisperKit`, `faster-whisper`, `whisper.cpp`, `Vosk`, OpenAI, or Volcengine), generate or revise subtitles and SRT files, analyze pauses, fillers, and restarts for talking-head cuts, burn subtitles with ffmpeg, or turn recurring review feedback into reusable video-processing rules."
 ---
 
 # Video Skills
@@ -14,7 +14,7 @@ python .codex/skills/video-skills/scripts/check_video_env.py
 ```
 2. Copy `.codex/skills/video-skills/.env.example` to `.codex/skills/video-skills/.env` and fill in:
    - `TRANSCRIBE_BACKEND=auto` to prefer local backends by default
-   - local backend settings such as `FASTER_WHISPER_MODEL` (defaults to `tiny` for faster first-run setup), `WHISPER_CPP_MODEL`, or `VOSK_MODEL_PATH`
+   - local backend settings such as `WHISPERKIT_TOKENIZER_PATH`, `WHISPERKIT_FAST_MODEL_PATH`, `WHISPERKIT_QUALITY_MODEL_PATH`, `FASTER_WHISPER_MODEL`, `WHISPER_CPP_MODEL`, or `VOSK_MODEL_PATH`
    - optional cloud fallback settings such as `OPENAI_API_KEY` or `VOLCENGINE_APP_ID` / `VOLCENGINE_ACCESS_TOKEN`
 3. For a one-command end-to-end run, use:
 ```bash
@@ -23,6 +23,7 @@ python .codex/skills/video-skills/scripts/process_video.py --video-path input.mp
 This creates a dated working folder under `output/`, extracts audio, transcribes it, prepares review artifacts, exports `srt`, generates `review.html`, builds a semantic first-pass delete list, and renders `output_cleaned.mp4`.
 Use `--selection-strategy semantic` if you want the one-command flow to render directly from the helper-generated semantic selection instead of the page's default auto selection.
 Use `--transcription-backend <name>` when you want to force a specific backend instead of the default `auto` mode.
+Use `--whisperkit-profile fast` for the recommended Apple Silicon default and `--whisperkit-profile quality` when you want a slower but usually better local pass.
 4. Extract audio manually when you need a more customized flow:
 ```bash
 ffmpeg -i input.mp4 -vn -ac 1 -ar 16000 -c:a libmp3lame -b:a 128k -y audio.mp3
@@ -34,6 +35,11 @@ python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 6. Transcribe with the unified backend runner:
 ```bash
 python .codex/skills/video-skills/scripts/transcribe_audio.py --audio-path audio.mp3 --output transcript_result.json --backend auto
+```
+For Apple Silicon local-first work, these are the main explicit variants:
+```bash
+python .codex/skills/video-skills/scripts/transcribe_audio.py --audio-path audio.mp3 --output transcript_result.json --backend whisperkit --whisperkit-profile fast
+python .codex/skills/video-skills/scripts/transcribe_audio.py --audio-path audio.mp3 --output transcript_result.json --backend whisperkit --whisperkit-profile quality
 ```
 7. Prepare reusable artifacts for review:
 ```bash
@@ -61,6 +67,7 @@ python .codex/skills/video-skills/scripts/semantic_cut_review_helper.py --video-
 python .codex/skills/video-skills/scripts/apply_subtitle_corrections.py --subtitles-path transcript_artifacts/subtitles_with_time.json --corrections-json subtitle_corrections.json
 ```
 When `subtitles_with_time.corrected.json` exists, the workflow will prefer it for SRT export and the review page.
+This is the preferred follow-up after either a `whisperkit fast` or `whisperkit quality` pass.
 
 ## Working Conventions
 - Prefer a transcript-first workflow. Do not start cutting blindly from waveform or preview alone.

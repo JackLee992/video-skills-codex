@@ -38,6 +38,12 @@ to:
 TRANSCRIBE_BACKEND=auto
 TRANSCRIBE_LANGUAGE=auto
 
+WHISPERKIT_CLI=whisperkit-cli
+WHISPERKIT_PROFILE=fast
+WHISPERKIT_TOKENIZER_PATH=
+WHISPERKIT_FAST_MODEL_PATH=
+WHISPERKIT_QUALITY_MODEL_PATH=
+
 FASTER_WHISPER_MODEL=tiny
 FASTER_WHISPER_DEVICE=auto
 FASTER_WHISPER_COMPUTE_TYPE=int8
@@ -68,10 +74,28 @@ python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 
 ## Local Backend Notes
 
+- `whisperkit`: best fit on Apple Silicon when you want a local backend with word timestamps and stronger Chinese subtitle quality. Use `WHISPERKIT_PROFILE=fast` for the `base` model and `WHISPERKIT_PROFILE=quality` for the `small` model.
 - `faster-whisper`: install the optional Python package into the environment used by Codex. The default model is `tiny` so the first local setup is smaller and faster.
 - `whisper.cpp`: install `whisper-cli` and set `WHISPER_CPP_MODEL` to a local GGML model file.
 - `Vosk`: install the optional Python package and point `VOSK_MODEL_PATH` at an unpacked local model directory.
-- `auto` mode prefers local backends in this order: `faster-whisper`, `whisper.cpp`, `Vosk`, then the cloud backends.
+- `auto` mode prefers local backends in this order: `whisperkit`, `faster-whisper`, `whisper.cpp`, `Vosk`, then the cloud backends.
+
+## WhisperKit Install And Download Notes
+
+- Install tools:
+```bash
+brew install whisperkit-cli whisper-cpp
+```
+- Keep tokenizer and model caches in explicit local folders so they can be reused across runs.
+- If the default downloader stalls on large CoreML weights, use the proven fallback:
+  - `hf-mirror.com` for model files
+  - `curl --http1.1 -L --fail` for small files
+  - ranged downloads for large `weight.bin` files
+  - concatenate `weight.bin.part*` into `weight.bin`
+  - retry only the missing parts instead of restarting the whole download
+- Recommended current mapping on Apple Silicon:
+  - `fast` -> WhisperKit `base`
+  - `quality` -> WhisperKit `small`
 
 ## Where To Get Volcengine Values
 
@@ -86,5 +110,6 @@ python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 - `ffmpeg -filters` includes `subtitles`
 - `.env` exists
 - at least one transcription backend shows as ready
+- if using `whisperkit`, tokenizer and model folders point to valid local directories
 - if using `whisper.cpp`, `WHISPER_CPP_MODEL` points to a valid local file
 - if using `Vosk`, `VOSK_MODEL_PATH` points to a valid local directory

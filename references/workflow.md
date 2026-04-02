@@ -12,7 +12,10 @@ The original repo leans on several Claude-specific folders and local review serv
 
 ## Backend Selection Notes
 
-- `auto` currently prefers `faster-whisper` first because this skill benefits from word-level timestamps during later cut review and cleanup steps.
+- `auto` now prefers `whisperkit` first when it is configured, then falls back to `faster-whisper`, `whisper.cpp`, `Vosk`, and the cloud backends.
+- On Apple Silicon, `whisperkit` is the strongest local-first fit because it keeps word timestamps while improving Chinese subtitle quality.
+- Use `--transcription-backend whisperkit --whisperkit-profile fast` for the recommended default local pass.
+- Use `--transcription-backend whisperkit --whisperkit-profile quality` when the clip matters enough to justify a slower second pass.
 - On current Chinese talking-head samples, `whisper.cpp` often produces slightly better subtitle text than the default `faster-whisper` setup.
 - Use `--transcription-backend whisper-cpp` when text quality matters more than word-level timing.
 - Use `--transcription-backend faster-whisper` when you want the best balance between subtitle quality and word-level edit support.
