@@ -57,6 +57,8 @@ Run the environment check first:
 python .codex/skills/video-skills/scripts/check_video_env.py
 ```
 
+On Apple M-series Macs, this check now also detects whether the current device can use the WhisperKit local fast path for efficient transcription and tells you what is still missing if it is not fully configured yet.
+
 Then run the default end-to-end workflow:
 
 ```bash

@@ -94,6 +94,79 @@ def probe_ffmpeg_features(ffmpeg_path):
     return features
 
 
+def probe_platform():
+    machine = ""
+    chip = ""
+    if shutil.which("uname"):
+        try:
+            completed = subprocess.run(
+                ["uname", "-m"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            machine = (completed.stdout or "").strip()
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+            pass
+
+    if sys.platform == "darwin":
+        try:
+            completed = subprocess.run(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+            chip = (completed.stdout or "").strip()
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+            pass
+
+    is_apple_silicon = sys.platform == "darwin" and machine == "arm64"
+    chip_name = chip or machine
+    is_m_series = is_apple_silicon and bool(re.search(r"\bM\d\b", chip_name, re.IGNORECASE))
+    return {
+        "platform": sys.platform,
+        "machine": machine,
+        "chip": chip,
+        "is_apple_silicon": is_apple_silicon,
+        "is_m_series": is_m_series,
+    }
+
+
+def build_acceleration_recommendation(platform_info, transcription_backends):
+    whisperkit = next((item for item in transcription_backends if item["name"] == "whisperkit"), None)
+    recommendation = {
+        "recommended": False,
+        "backend": "",
+        "reason": "",
+        "next_steps": [],
+    }
+    if not platform_info["is_m_series"]:
+        recommendation["reason"] = "Current device is not detected as Apple M-series, so the WhisperKit fast path is not the primary recommendation."
+        return recommendation
+
+    recommendation["backend"] = "whisperkit"
+    if whisperkit and whisperkit.get("ready"):
+        recommendation["recommended"] = True
+        recommendation["reason"] = "Apple M-series chip detected and WhisperKit is ready. This machine can use the skill's local fast path for efficient transcription."
+        recommendation["next_steps"] = [
+            "Use auto mode or set --transcription-backend whisperkit.",
+            "Use --whisperkit-profile fast for the default base model.",
+            "Use --whisperkit-profile quality for a slower but stronger second pass.",
+        ]
+        return recommendation
+
+    recommendation["reason"] = "Apple M-series chip detected, but WhisperKit is not fully configured yet."
+    recommendation["next_steps"] = [
+        "Install whisperkit-cli.",
+        "Set WHISPERKIT_TOKENIZER_PATH.",
+        "Set WHISPERKIT_FAST_MODEL_PATH and optionally WHISPERKIT_QUALITY_MODEL_PATH.",
+    ]
+    return recommendation
+
+
 def build_report(hotwords_path):
     dotenv_path = Path(__file__).resolve().parents[1] / ".env"
     loaded_env = load_dotenv(dotenv_path)
@@ -129,7 +202,9 @@ def build_report(hotwords_path):
         },
     ]
 
+    platform_info = probe_platform()
     transcription_backends = get_backend_statuses()
+    acceleration = build_acceleration_recommendation(platform_info, transcription_backends)
 
     hotwords = {
         "path": str(hotwords_path) if hotwords_path else "",
@@ -154,6 +229,8 @@ def build_report(hotwords_path):
             (item["name"] for item in transcription_backends if item["ready"]),
             "",
         ),
+        "platform": platform_info,
+        "acceleration_recommendation": acceleration,
         "hotwords": hotwords,
         "dotenv": {
             "path": str(dotenv_path),
@@ -178,6 +255,19 @@ def build_report(hotwords_path):
 def print_human_report(report):
     print("Video skill environment report")
     print("")
+    platform = report.get("platform", {})
+    if platform:
+        print("[INFO] platform")
+        if platform.get("platform"):
+            print(f"  os: {platform['platform']}")
+        if platform.get("machine"):
+            print(f"  machine: {platform['machine']}")
+        if platform.get("chip"):
+            print(f"  chip: {platform['chip']}")
+        print(
+            "  apple_m_series: "
+            + ("yes" if platform.get("is_m_series") else "no")
+        )
     for tool in report["tools"]:
         state = "OK" if tool["path"] else "MISSING"
         print(f"[{state}] tool: {tool['name']}")
@@ -211,6 +301,16 @@ def print_human_report(report):
             print(f"  note: {reason}")
     if report.get("auto_selected_backend"):
         print(f"Auto backend: {report['auto_selected_backend']}")
+    recommendation = report.get("acceleration_recommendation", {})
+    if recommendation:
+        state = "OK" if recommendation.get("recommended") else "INFO"
+        print(f"[{state}] apple-silicon recommendation")
+        if recommendation.get("backend"):
+            print(f"  backend: {recommendation['backend']}")
+        if recommendation.get("reason"):
+            print(f"  reason: {recommendation['reason']}")
+        for step in recommendation.get("next_steps", []):
+            print(f"  next: {step}")
     if report["hotwords"]["path"]:
         state = "OK" if report["hotwords"]["exists"] else "MISSING"
         print(f"[{state}] hotwords: {report['hotwords']['path']}")
