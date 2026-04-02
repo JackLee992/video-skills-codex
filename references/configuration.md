@@ -25,7 +25,13 @@ The `subtitles` filter should exist. If it does not, the build likely lacks `lib
 
 ## Transcription Backends
 
-1. Copy:
+1. For local Apple Silicon usage, `.env` is optional if you place WhisperKit assets in the default repo folders:
+```text
+.codex/skills/video-skills/models/whisperkit/openai_whisper-base
+.codex/skills/video-skills/models/whisperkit/openai_whisper-small
+.codex/skills/video-skills/models/whisperkit-tokenizers
+```
+2. Copy:
 ```text
 .codex/skills/video-skills/.env.example
 ```
@@ -33,7 +39,7 @@ to:
 ```text
 .codex/skills/video-skills/.env
 ```
-2. Fill in:
+3. Fill in overrides only when needed:
 ```dotenv
 TRANSCRIBE_BACKEND=auto
 TRANSCRIBE_LANGUAGE=auto
@@ -62,12 +68,12 @@ VOLCENGINE_ACCESS_TOKEN=
 VOLCENGINE_SECRET=
 VOLCENGINE_RESOURCE_ID=volc.bigasr.auc_turbo
 ```
-3. Re-run:
+4. Re-run:
 ```powershell
 python .codex/skills/video-skills/scripts/check_video_env.py
 ```
 
-4. Optionally inspect backend readiness directly:
+5. Optionally inspect backend readiness directly:
 ```powershell
 python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 ```
@@ -75,6 +81,7 @@ python .codex/skills/video-skills/scripts/transcribe_audio.py --list-backends
 ## Local Backend Notes
 
 - `whisperkit`: best fit on Apple Silicon when you want a local backend with word timestamps and stronger Chinese subtitle quality. Use `WHISPERKIT_PROFILE=fast` for the `base` model and `WHISPERKIT_PROFILE=quality` for the `small` model.
+- `whisperkit` can auto-discover repo-local assets in `models/whisperkit/` and `models/whisperkit-tokenizers/`, so `.env` is not required for the default local path.
 - `faster-whisper`: install the optional Python package into the environment used by Codex. The default model is `tiny` so the first local setup is smaller and faster.
 - `whisper.cpp`: install `whisper-cli` and set `WHISPER_CPP_MODEL` to a local GGML model file.
 - `Vosk`: install the optional Python package and point `VOSK_MODEL_PATH` at an unpacked local model directory.

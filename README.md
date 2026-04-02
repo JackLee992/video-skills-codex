@@ -223,7 +223,19 @@ output/YYYYMMDD_project/
 
 ## Backend Configuration
 
-Copy `.env.example` to `.env` and fill in:
+`.env` is optional for local-first use. If you put WhisperKit assets in the repo default folders below, the local backend can work without any `.env` file:
+
+```text
+models/
+  whisperkit/
+    openai_whisper-base/
+    openai_whisper-small/
+  whisperkit-tokenizers/
+```
+
+Use `.env` only when you want to override paths, choose cloud keys, or change defaults globally.
+
+Example `.env`:
 
 ```dotenv
 TRANSCRIBE_BACKEND=auto

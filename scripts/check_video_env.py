@@ -161,8 +161,8 @@ def build_acceleration_recommendation(platform_info, transcription_backends):
     recommendation["reason"] = "Apple M-series chip detected, but WhisperKit is not fully configured yet."
     recommendation["next_steps"] = [
         "Install whisperkit-cli.",
-        "Set WHISPERKIT_TOKENIZER_PATH.",
-        "Set WHISPERKIT_FAST_MODEL_PATH and optionally WHISPERKIT_QUALITY_MODEL_PATH.",
+        "Either set WHISPERKIT_TOKENIZER_PATH and WHISPERKIT_FAST_MODEL_PATH, or place models under models/whisperkit/ and models/whisperkit-tokenizers.",
+        "Optionally set WHISPERKIT_QUALITY_MODEL_PATH for the stronger quality profile.",
     ]
     return recommendation
 
@@ -286,8 +286,9 @@ def print_human_report(report):
             )
     dotenv = report.get("dotenv", {})
     if dotenv.get("path"):
-        state = "OK" if dotenv.get("exists") else "MISSING"
-        print(f"[{state}] dotenv: {dotenv['path']}")
+        state = "OK" if dotenv.get("exists") else "INFO"
+        label = "dotenv override" if dotenv.get("exists") else "dotenv override (optional)"
+        print(f"[{state}] {label}: {dotenv['path']}")
         if dotenv.get("loaded_keys"):
             print(f"  loaded: {', '.join(dotenv['loaded_keys'])}")
     print("")

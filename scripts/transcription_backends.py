@@ -45,6 +45,7 @@ DEFAULT_WHISPERKIT_CLI = "whisperkit-cli"
 DEFAULT_WHISPERKIT_PROFILE = "fast"
 DEFAULT_VOSK_SAMPLE_RATE = 16000
 TERMINAL_PUNCTUATION = ".!?。！？"
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def clean_text(value):
@@ -89,6 +90,41 @@ def resolve_tool_path(command_name):
             if winget_link.exists():
                 return str(winget_link)
     return None
+
+
+def first_existing_path(candidates):
+    for candidate in candidates:
+        if not candidate:
+            continue
+        resolved = Path(candidate).expanduser()
+        if resolved.exists():
+            return resolved.resolve()
+    return None
+
+
+def whisperkit_profile_model_name(profile):
+    return "openai_whisper-base" if profile == "fast" else "openai_whisper-small"
+
+
+def whisperkit_model_candidates(profile):
+    model_name = whisperkit_profile_model_name(profile)
+    return [
+        REPO_ROOT / "models" / "whisperkit" / model_name,
+        REPO_ROOT / "models" / model_name,
+        Path.home() / "Library" / "Caches" / "whisperkit" / "models" / "argmaxinc" / "whisperkit-coreml" / model_name,
+        Path.home() / "Library" / "Caches" / "WhisperKit" / "models" / "argmaxinc" / "whisperkit-coreml" / model_name,
+        Path.home() / ".cache" / "whisperkit" / "models" / "argmaxinc" / "whisperkit-coreml" / model_name,
+    ]
+
+
+def whisperkit_tokenizer_candidates():
+    return [
+        REPO_ROOT / "models" / "whisperkit-tokenizers",
+        REPO_ROOT / "models" / "whisperkit" / "tokenizers",
+        Path.home() / "Library" / "Caches" / "whisperkit" / "tokenizers",
+        Path.home() / "Library" / "Caches" / "WhisperKit" / "tokenizers",
+        Path.home() / ".cache" / "whisperkit" / "tokenizers",
+    ]
 
 
 def probe_optional_module(module_name):
@@ -385,6 +421,9 @@ def get_backend_statuses(args=None):
     whisperkit_tokenizer = getattr(args, "whisperkit_tokenizer_path", "") or os.environ.get(
         "WHISPERKIT_TOKENIZER_PATH", ""
     )
+    if not whisperkit_tokenizer:
+        discovered_tokenizer = first_existing_path(whisperkit_tokenizer_candidates())
+        whisperkit_tokenizer = os.fspath(discovered_tokenizer) if discovered_tokenizer else ""
     whisperkit_model_path = getattr(args, "whisperkit_model_path", "") or os.environ.get(
         "WHISPERKIT_MODEL_PATH",
         os.environ.get(
@@ -392,18 +431,23 @@ def get_backend_statuses(args=None):
             "",
         ),
     )
+    if not whisperkit_model_path:
+        discovered_model = first_existing_path(whisperkit_model_candidates(whisperkit_profile))
+        whisperkit_model_path = os.fspath(discovered_model) if discovered_model else ""
     whisperkit_reasons = []
     if not whisperkit_cli:
         whisperkit_reasons.append("whisperkit-cli not found. Set WHISPERKIT_CLI or add whisperkit-cli to PATH.")
     if whisperkit_profile not in {"fast", "quality"}:
         whisperkit_reasons.append("WHISPERKIT_PROFILE must be fast or quality.")
     if not whisperkit_tokenizer:
-        whisperkit_reasons.append("Set WHISPERKIT_TOKENIZER_PATH to a local WhisperKit tokenizer folder.")
+        whisperkit_reasons.append(
+            "Set WHISPERKIT_TOKENIZER_PATH or place tokenizers in models/whisperkit-tokenizers or models/whisperkit/tokenizers."
+        )
     elif not Path(whisperkit_tokenizer).expanduser().exists():
         whisperkit_reasons.append(f"Configured WhisperKit tokenizer folder was not found: {whisperkit_tokenizer}")
     if not whisperkit_model_path:
         whisperkit_reasons.append(
-            "Set WHISPERKIT_FAST_MODEL_PATH or WHISPERKIT_QUALITY_MODEL_PATH for the chosen WhisperKit profile."
+            "Set WHISPERKIT_FAST_MODEL_PATH / WHISPERKIT_QUALITY_MODEL_PATH or place models under models/whisperkit/."
         )
     elif not Path(whisperkit_model_path).expanduser().exists():
         whisperkit_reasons.append(f"Configured WhisperKit model folder was not found: {whisperkit_model_path}")
@@ -648,20 +692,32 @@ def resolve_whisperkit_model_path(args, profile):
 
     env_name = "WHISPERKIT_FAST_MODEL_PATH" if profile == "fast" else "WHISPERKIT_QUALITY_MODEL_PATH"
     model_path = os.environ.get(env_name, "")
-    if not model_path:
-        raise SystemExit(
-            f"WhisperKit profile '{profile}' requires {env_name} or --whisperkit-model-path."
-        )
-    return Path(model_path).expanduser().resolve()
+    if model_path:
+        return Path(model_path).expanduser().resolve()
+
+    discovered = first_existing_path(whisperkit_model_candidates(profile))
+    if discovered:
+        return discovered
+
+    raise SystemExit(
+        f"WhisperKit profile '{profile}' requires {env_name}, --whisperkit-model-path, or a repo-local models/whisperkit/{whisperkit_profile_model_name(profile)} folder."
+    )
 
 
 def resolve_whisperkit_tokenizer_path(args):
     tokenizer_path = getattr(args, "whisperkit_tokenizer_path", "") or os.environ.get(
         "WHISPERKIT_TOKENIZER_PATH", ""
     )
-    if not tokenizer_path:
-        raise SystemExit("WhisperKit backend requires WHISPERKIT_TOKENIZER_PATH or --whisperkit-tokenizer-path.")
-    return Path(tokenizer_path).expanduser().resolve()
+    if tokenizer_path:
+        return Path(tokenizer_path).expanduser().resolve()
+
+    discovered = first_existing_path(whisperkit_tokenizer_candidates())
+    if discovered:
+        return discovered
+
+    raise SystemExit(
+        "WhisperKit backend requires WHISPERKIT_TOKENIZER_PATH, --whisperkit-tokenizer-path, or a repo-local models/whisperkit-tokenizers folder."
+    )
 
 
 def normalize_whisperkit_segments(segments):
